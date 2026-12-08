@@ -1,0 +1,17 @@
+# Copy to deploy/secrets/ and replace CHANGE_ME. Never commit the copy.
+# Read by the mysqld-exporter sidecar in mysql-0 (/etc/mysqld-exporter/.my.cnf).
+# password= must be the SAME as EXPORTER_PASSWORD in expense-mysql-credentials.yaml.
+# host=127.0.0.1 (not localhost): TCP over the pod's loopback, no unix socket in the sidecar.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-exporter-cnf
+  namespace: expense
+type: Opaque
+stringData:
+  .my.cnf: |
+    [client]
+    user=exporter
+    password=CHANGE_ME
+    host=127.0.0.1
+    port=3306

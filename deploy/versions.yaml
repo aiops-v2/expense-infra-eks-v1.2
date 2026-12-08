@@ -1,0 +1,6 @@
+# Pinned chart versions: the single source, read by deploy/deploy.sh.
+# Why these versions and what they contain: monitoring/versions.md.
+# Only third-party charts: our own objects are plain YAML (deploy/app/, deploy/monitoring/objects/).
+charts:
+  kube-prometheus-stack: 94.5.0
+  prometheus-blackbox-exporter: 12.1.0

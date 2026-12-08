@@ -1,0 +1,25 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+terraform.tfvars
+*.auto.tfvars
+.terraform.tfstate.lock.info
+helm/generated/
+scripts/secrets.env
+tests/.rendered/
+tests/rules/.rendered/
+drills/*/.pod
+drills/*/.node
+
+# promtool input extracted from helm template (monitoring/tests/expense-rules-test.yml)
+monitoring/tests/rendered/
+
+# v1.2: real secrets for deploy/deploy.sh never committed
+deploy/secrets/*
+!deploy/secrets/.gitkeep
+*.tfstate*
+.terraform/
+terraform.tfvars

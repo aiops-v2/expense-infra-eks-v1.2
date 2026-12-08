@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is git-ignored.
+
+aws_region  = "us-east-1"
+domain_name = "example.com" # existing Route 53 PUBLIC hosted zone
+
+# The IAM user/role you run Terraform as: aws sts get-caller-identity --query Arn
+# (for SSO, use arn:aws:iam::<acct>:role/<role-name>, not the assumed-role ARN)
+admin_principal_arn = "arn:aws:iam::123456789012:user/your-user"
+
+# Who may open Grafana / Prometheus / Alertmanager, reach the public EKS API,
+# and SSH to the workstation (1-4 entries). The laptop running Terraform must
+# be in it. Your IP: curl -s https://checkip.amazonaws.com
+admin_cidrs = ["203.0.113.10/32"]
+
+# Workstation expense-ws (JoinDevOps practice AMI: ec2-user, password login)
+workstation_ami_name  = "Redhat-9-DevOps-Practice*"
+workstation_ami_owner = "973714476881"
+# workstation_user     = "ec2-user"
+# workstation_key_name = null       # EC2 key pair name if the AMI needs a key
+# enable_workstation   = false      # skip the workstation entirely
+
+# Optional overrides
+# additional_admin_principal_arns = ["arn:aws:iam::123456789012:role/other-admin"]
+# node_capacity_type = "ON_DEMAND" # SPOT nodes can be reclaimed mid-class
+# node_count         = 2
+# vpc_cidr           = "10.20.0.0/16"
+# hostnames = { app = "expense", grafana = "grafana", prometheus = "prometheus", alertmanager = "alertmanager" }

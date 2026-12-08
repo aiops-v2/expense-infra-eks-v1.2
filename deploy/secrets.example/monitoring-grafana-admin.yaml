@@ -1,0 +1,11 @@
+# Copy to deploy/secrets/ and replace CHANGE_ME. Never commit the copy.
+# Grafana's admin login (kps values: grafana.admin.existingSecret grafana-admin).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  namespace: monitoring
+type: Opaque
+stringData:
+  admin-user: admin
+  admin-password: CHANGE_ME

@@ -1,0 +1,14 @@
+# The two namespaces everything is installed into (deploy.sh step 3).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: expense
+  labels:
+    app.kubernetes.io/part-of: expense
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: monitoring

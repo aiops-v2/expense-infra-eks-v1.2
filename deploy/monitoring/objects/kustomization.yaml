@@ -1,0 +1,47 @@
+# Our monitoring objects. Apply: kubectl apply -k deploy/monitoring/objects/
+# Preview:                       kubectl kustomize deploy/monitoring/objects/
+#
+# Kustomize (built into kubectl) is used for ONE thing: building the dashboard
+# ConfigMaps from the JSON files, so the JSON stays a normal file you can open,
+# diff and import into Grafana. Everything else is listed as plain YAML.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - servicemonitors.yaml        # backend, frontend, mysql (namespace expense)
+  - rules/expense-rules.yaml    # PrometheusRule expense-rules: the 8 groups (namespace expense)
+  - scrapeconfigs.yaml          # blackbox-public, blackbox-internal (namespace monitoring)
+  - targetgroupbindings.yaml    # grafana, prometheus, alertmanager (namespace monitoring)
+
+# Fixed ConfigMap names (no -<hash> suffix), so re-applying updates the same objects.
+generatorOptions:
+  disableNameSuffixHash: true
+
+# One ConfigMap per dashboard. The Grafana sidecar (kps-values.yaml) loads every
+# ConfigMap labelled grafana_dashboard: "1" and puts it in the folder named by the
+# grafana_folder annotation.
+configMapGenerator:
+  - name: dash-expense-panels
+    namespace: monitoring
+    files: [dashboards/expense-panels.json]
+    options:
+      labels: {grafana_dashboard: "1", app.kubernetes.io/part-of: monitoring}
+      annotations: {grafana_folder: "Expense App"}
+  - name: dash-node-use
+    namespace: monitoring
+    files: [dashboards/node-use.json]
+    options:
+      labels: {grafana_dashboard: "1", app.kubernetes.io/part-of: monitoring}
+      annotations: {grafana_folder: "Expense App"}
+  - name: dash-blackbox-probes
+    namespace: monitoring
+    files: [dashboards/blackbox-probes.json]
+    options:
+      labels: {grafana_dashboard: "1", app.kubernetes.io/part-of: monitoring}
+      annotations: {grafana_folder: "Expense App"}
+  - name: dash-slo-eks
+    namespace: monitoring
+    files: [dashboards/slo-eks.json]
+    options:
+      labels: {grafana_dashboard: "1", app.kubernetes.io/part-of: monitoring}
+      annotations: {grafana_folder: "Expense App"}
