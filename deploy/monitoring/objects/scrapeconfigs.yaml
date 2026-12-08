@@ -1,5 +1,5 @@
 # The blackbox probe jobs: the one HAND-WRITTEN scrape config of the stack.
-# Apply: kubectl apply -k deploy/monitoring/objects/
+# Apply: kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl apply -f -   (deploy.sh monitoring does this)
 #
 # A ScrapeConfig (Prometheus Operator, monitoring.coreos.com/v1alpha1 in
 # kube-prometheus-stack 94.5.0) is a scrape job written as YAML. Prometheus ->
@@ -36,11 +36,11 @@ spec:
   metricsPath: /probe
   scrapeInterval: 30s
   staticConfigs:
-    - targets: ["https://expense.daws90s.shop/"]
+    - targets: ["https://expense.${DOMAIN}/"]
       labels: {module: https_2xx, probe: alb}
-    - targets: ["https://expense.daws90s.shop/api/health/ready"]
+    - targets: ["https://expense.${DOMAIN}/api/health/ready"]
       labels: {module: https_2xx, probe: app_ready}
-    - targets: ["http://expense.daws90s.shop/"]
+    - targets: ["http://expense.${DOMAIN}/"]
       labels: {module: http_redirects_to_https, probe: alb_redirect}
   relabelings:
     - sourceLabels: [__address__]

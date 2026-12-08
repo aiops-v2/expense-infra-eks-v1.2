@@ -1,7 +1,9 @@
 # kube-prometheus-stack values (release kps, namespace monitoring), applied by deploy/deploy.sh.
 # Chart version: deploy/versions.yaml. Every key below was checked against the
 # values.yaml / templates of the pinned chart (monitoring/versions.md).
-# No secrets and no ARNs here. The three external URLs are written out (no --set).
+# No secrets and no ARNs here. ${DOMAIN} (3 external URLs) and ${ALERT_EMAIL_FROM}/${ALERT_EMAIL_TO}
+# (Alertmanager e-mail) are filled in by deploy.sh
+# from deploy/settings.env (see the result: deploy/render.sh deploy/monitoring/kps-values.yaml).
 # Replaces the old monitoring/values/kps.yaml + kps-blackbox.yaml: the blackbox
 # jobs are ScrapeConfig objects now (deploy/monitoring/objects/scrapeconfigs.yaml), so there is
 # no additionalScrapeConfigsSecret.
@@ -65,7 +67,7 @@ prometheusOperator:
 prometheus:
   prometheusSpec:
     # Links in alerts and the UI (ALB host, admin_cidrs only).
-    externalUrl: https://prometheus.daws90s.shop
+    externalUrl: https://prometheus.${DOMAIN}
 
     scrapeInterval: 15s # course standard; the chart default is 30s
     evaluationInterval: 15s
@@ -106,7 +108,7 @@ prometheus:
 # ---- Alertmanager
 alertmanager:
   alertmanagerSpec:
-    externalUrl: https://alertmanager.daws90s.shop
+    externalUrl: https://alertmanager.${DOMAIN}
     # Secret alertmanager-secrets (keys slack-webhook-url, smtp-password) from
     # deploy/secrets/monitoring-alertmanager-secrets.yaml, mounted at
     # /etc/alertmanager/secrets/alertmanager-secrets/.
@@ -154,10 +156,10 @@ alertmanager:
             channel: "#aiops-alerts"
             send_resolved: true
         email_configs:
-          - to: info@joindevops.com
-            from: info@joindevops.com
+          - to: ${ALERT_EMAIL_TO}           # deploy/settings.env
+            from: ${ALERT_EMAIL_FROM}       # deploy/settings.env
             smarthost: smtp.gmail.com:587
-            auth_username: info@joindevops.com
+            auth_username: ${ALERT_EMAIL_FROM}  # the sending Gmail account logs in to SMTP
             auth_password_file: /etc/alertmanager/secrets/alertmanager-secrets/smtp-password
             send_resolved: true
     inhibit_rules:
@@ -176,7 +178,7 @@ grafana:
 
   grafana.ini:
     server:
-      root_url: https://grafana.daws90s.shop # correct redirects behind the ALB
+      root_url: https://grafana.${DOMAIN} # correct redirects behind the ALB
     analytics:
       reporting_enabled: false
 

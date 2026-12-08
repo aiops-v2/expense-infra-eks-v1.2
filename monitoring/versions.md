@@ -37,15 +37,16 @@ Other names that come from these values: Secret `alertmanager-kps-alertmanager` 
 StatefulSets `prometheus-kps-prometheus` and `alertmanager-kps-alertmanager`, Grafana datasource uid `prometheus`
 (chart default `grafana.sidecar.datasources.uid`, set explicitly), Alertmanager datasource uid `alertmanager`.
 
-## External URLs (written out in `deploy/monitoring/kps-values.yaml`)
+## External URLs (in `deploy/monitoring/kps-values.yaml`; `${DOMAIN}` from `deploy/settings.env`)
 
 ```yaml
-prometheus.prometheusSpec.externalUrl: https://prometheus.daws90s.shop
-alertmanager.alertmanagerSpec.externalUrl: https://alertmanager.daws90s.shop
-grafana."grafana.ini".server.root_url: https://grafana.daws90s.shop
+prometheus.prometheusSpec.externalUrl: https://prometheus.${DOMAIN}
+alertmanager.alertmanagerSpec.externalUrl: https://alertmanager.${DOMAIN}
+grafana."grafana.ini".server.root_url: https://grafana.${DOMAIN}
 ```
 
-The manual doc in `expense-infra-eks-v1` passed these on the command line; here they are plain YAML keys.
+The manual doc in `expense-infra-eks-v1` passed these on the command line; here they are YAML keys, and only the
+domain is filled in by `deploy/render.sh` (see deploy/README.md, "Your own settings are the one exception").
 
 ## ScrapeConfig (blackbox jobs)
 

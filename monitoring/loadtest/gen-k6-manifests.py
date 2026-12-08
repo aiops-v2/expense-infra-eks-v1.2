@@ -56,7 +56,7 @@ spec:
       containers:
         - name: k6
           image: grafana/k6:2.4.0
-          args: [run, -e, BASE_URL=https://expense.daws90s.shop, -e, PROFILE={p}, /scripts/expense-load.js]
+          args: [run, -e, BASE_URL=https://expense.${{DOMAIN}}, -e, PROFILE={p}, /scripts/expense-load.js]
           resources:
             requests: {{cpu: 100m, memory: 128Mi}}
           volumeMounts:

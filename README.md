@@ -12,7 +12,7 @@ The Expense app on EKS: the cluster (Terraform) **and** everything that runs on 
 | Folder | What it is |
 | --- | --- |
 | `terraform/` | **The stage.** VPC, EKS, ALB + 4 target groups, Route 53 + ACM, AWS Load Balancer Controller, EBS CSI driver + `gp3` StorageClass, workstation `expense-ws`. Same code as `expense-infra-eks-v1` (no changes) |
-| `deploy/` | **Everything on the stage.** The app as plain YAML (`deploy/app/`, `kubectl apply -f`); our monitoring objects as plain YAML + Kustomize for the dashboards (`deploy/monitoring/objects/`, `kubectl apply -k`); kube-prometheus-stack and the blackbox exporter with Helm and values files. `deploy.sh app \| monitoring \| all` |
+| `deploy/` | **Everything on the stage.** The app as plain YAML (`deploy/app/`, `kubectl apply -f`); our monitoring objects as plain YAML + Kustomize for the dashboards (`deploy/monitoring/objects/`); kube-prometheus-stack and the blackbox exporter with Helm and values files. `deploy.sh app \| monitoring \| all`. **Your domain and alert e-mails: `deploy/settings.env`** |
 | `monitoring/` | Rule unit tests, the k6 script and its generator, pinned versions |
 
 ## Phases
@@ -20,12 +20,13 @@ The Expense app on EKS: the cluster (Terraform) **and** everything that runs on 
 | Phase | Where | Command |
 | --- | --- | --- |
 | 1 | laptop | `terraform apply` in `terraform/` (see `terraform/README.md` for variables and outputs) |
-| 2 | workstation | fill `deploy/secrets/`, then `deploy/deploy.sh app` (the expense app) |
+| 2 | workstation | set `DOMAIN`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` in `deploy/settings.env`, fill `deploy/secrets/`, then `deploy/deploy.sh app` (the expense app) |
 | 3 | workstation | `deploy/deploy.sh monitoring` (kube-prometheus-stack, blackbox, our monitoring objects) |
 
 ```bash
 # workstation
 cd ~ && git clone https://github.com/aiops-v2/expense-infra-eks-v1.2.git && cd expense-infra-eks-v1.2
+vi deploy/settings.env                                 # DOMAIN (= domain_name in terraform.tfvars), ALERT_EMAIL_FROM, ALERT_EMAIL_TO
 cp deploy/secrets.example/*.yaml deploy/secrets/       # then edit: replace every CHANGE_ME
 deploy/deploy.sh app
 deploy/deploy.sh monitoring                            # or both at once: deploy/deploy.sh all

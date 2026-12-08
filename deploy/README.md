@@ -3,7 +3,7 @@
 | What | How it's deployed | Why |
 | --- | --- | --- |
 | The expense app (MySQL, backend, frontend, exporter sidecars, exporter-user Job, frontend target group binding) | **Plain YAML**, `kubectl apply -f deploy/app/` | You read exactly what Kubernetes gets |
-| Our monitoring objects (ServiceMonitors, PrometheusRule, ScrapeConfigs, tool target group bindings, dashboards) | **Plain YAML** + **Kustomize**, `kubectl apply -k deploy/monitoring/objects/`. Kustomize is used only to build the dashboard ConfigMaps from the JSON files | Alert annotations read `{{ $labels.pod }}`, exactly like on the VM: no Helm escaping |
+| Our monitoring objects (ServiceMonitors, PrometheusRule, ScrapeConfigs, tool target group bindings, dashboards) | **Plain YAML** + **Kustomize** (`kubectl kustomize ... \| deploy/render.sh \| kubectl apply -f -`). Kustomize is used only to build the dashboard ConfigMaps from the JSON files | Alert annotations read `{{ $labels.pod }}`, exactly like on the VM: no Helm escaping |
 | kube-prometheus-stack, blackbox exporter | **Helm** with values files | Third-party, hundreds of objects; everyone installs them with Helm |
 
 The by-hand lesson (`kubectl create secret`, `envsubst`, `helm install` with command-line values, the `expense`
@@ -20,10 +20,12 @@ see the v1.1 declarative spec (`eks-v1.1-declarative-deploy-spec.md`), "Migratio
 | 2 | workstation | `deploy/deploy.sh app` | namespaces, Secrets, `deploy/app/`; waits until mysql, backend and frontend are ready and the exporter-user Job is complete |
 | 3 | workstation | `deploy/deploy.sh monitoring` | kube-prometheus-stack (`kps`), blackbox exporter (`blackbox`), `deploy/monitoring/objects/`. Stops with a clear error if phase 2 is missing |
 
-`deploy/deploy.sh all` runs phase 2, then phase 3. With no argument it prints the usage and exits 1.
+`deploy/deploy.sh all` runs phase 2, then phase 3. `deploy/deploy.sh loadtest smoke` starts one k6 Job (see Load test).
+With no argument it prints the usage and exits 1.
 
 ```bash
 cd ~ && git clone https://github.com/aiops-v2/expense-infra-eks-v1.2.git && cd expense-infra-eks-v1.2
+vi deploy/settings.env                                 # DOMAIN, ALERT_EMAIL_FROM, ALERT_EMAIL_TO: the one place for them
 cp deploy/secrets.example/*.yaml deploy/secrets/       # then edit: replace every CHANGE_ME
 deploy/deploy.sh app
 deploy/deploy.sh monitoring
@@ -41,17 +43,34 @@ finishes; a later `kubectl apply -f deploy/app/` creates it again, and it runs a
 | --- | --- |
 | `kubectl apply -f <file or dir>`, `kubectl apply -k <dir>` | command-line values for Helm (`--set`, `--set-string`, `--set-file`) |
 | `helm upgrade --install <release> <chart> -n <ns> --version <pinned> -f <file>` | `envsubst`, `sed`, heredocs that build YAML |
-| | `kubectl create ...`, and `kubectl label/annotate/edit/patch/exec` to change state |
-| | `$VARIABLES` in a deploy command |
+| `deploy/render.sh` in front of a file that uses a setting (`${DOMAIN}`, ...: the one exception, below) | `kubectl create ...`, and `kubectl label/annotate/edit/patch/exec` to change state |
+| | any other `$VARIABLES` in a deploy command |
 
-Values (image tags, domain, target group names) are written out in the YAML. Chart versions live in one file,
+Values (image tags, target group names, ports) are written out in the YAML. Chart versions live in one file,
 [versions.yaml](versions.yaml), and `deploy.sh` reads them from there.
+
+**Your own settings are the one exception.** Every student has their own domain and e-mail addresses, so
+they live in one file, [settings.env](settings.env):
+
+| Setting | Meaning | Used in |
+| --- | --- | --- |
+| `DOMAIN` | same as `domain_name` in `terraform/terraform.tfvars` | `monitoring/kps-values.yaml` (Prometheus and Alertmanager `externalUrl`, Grafana `root_url`), `monitoring/objects/scrapeconfigs.yaml` (3 blackbox targets), `loadtest/k6-*.yaml` (`BASE_URL`) |
+| `ALERT_EMAIL_FROM` | the Gmail account that sends critical alerts; also the SMTP login (`auth_username`). Its app password is `smtp-password` in `secrets/monitoring-alertmanager-secrets.yaml` | `monitoring/kps-values.yaml` (receiver `slack-and-email`) |
+| `ALERT_EMAIL_TO` | who receives critical alerts | `monitoring/kps-values.yaml` (receiver `slack-and-email`) |
+
+The files say `${DOMAIN}`, `${ALERT_EMAIL_FROM}`, `${ALERT_EMAIL_TO}`. [render.sh](render.sh) replaces exactly
+these with the values from `settings.env` (and stops if one is not a valid domain / e-mail address); nothing
+else changes. `deploy.sh` sends these files through it on their way to the cluster and prints the settings it
+uses. To see what the cluster gets: `deploy/render.sh deploy/monitoring/kps-values.yaml`. Files without a setting
+(all of `deploy/app/`) are applied as they are.
 
 ## Files
 
 ```text
 deploy/
-  deploy.sh                    app | monitoring | all
+  deploy.sh                    app | monitoring | all | loadtest <profile>
+  settings.env                 DOMAIN, ALERT_EMAIL_FROM, ALERT_EMAIL_TO: the only place for them
+  render.sh                    fills the settings in from settings.env (file or stdin -> stdout)
   versions.yaml                kube-prometheus-stack 94.5.0, prometheus-blackbox-exporter 12.1.0
   namespaces.yaml              expense, monitoring
   secrets/                     the real Secrets (git-ignored), copied from secrets.example/
@@ -64,16 +83,16 @@ deploy/
     exporter-user-job.yaml     creates the MySQL user 'exporter' (idempotent)
     targetgroupbinding.yaml    frontend -> target group expense-frontend
   monitoring/
-    kps-values.yaml            phase 3: Helm values for kube-prometheus-stack
+    kps-values.yaml            phase 3: Helm values for kube-prometheus-stack (uses ${DOMAIN}, ${ALERT_EMAIL_*})
     blackbox-values.yaml       phase 3: Helm values for the blackbox exporter
-    objects/                   phase 3: kubectl apply -k deploy/monitoring/objects/
+    objects/                   phase 3: kubectl kustomize ... | deploy/render.sh | kubectl apply -f -
       kustomization.yaml       the files below + one generated ConfigMap per dashboard
       servicemonitors.yaml     backend, frontend, mysql (release: kps)
       rules/expense-rules.yaml PrometheusRule expense-rules: 8 groups
-      scrapeconfigs.yaml       blackbox-public, blackbox-internal (release: kps)
+      scrapeconfigs.yaml       blackbox-public, blackbox-internal (release: kps; uses ${DOMAIN})
       targetgroupbindings.yaml grafana, prometheus, alertmanager
       dashboards/*.json        expense-panels, node-use, blackbox-probes, slo-eks
-  loadtest/k6-<profile>.yaml   k6 Jobs (smoke, steady, spike, mixed); not run by deploy.sh
+  loadtest/k6-<profile>.yaml   k6 Jobs (smoke, steady, spike, mixed; use ${DOMAIN}): deploy.sh loadtest <profile>
 ```
 
 Every YAML file has comments that explain the object and the fields that matter.
@@ -84,11 +103,12 @@ Every YAML file has comments that explain the object and the fields that matter.
 | --- | --- | --- |
 | The app (replicas, image tag, env, resources, nginx config) | a file in `deploy/app/` | `kubectl apply -f deploy/app/` |
 | The nginx config (ConfigMap `frontend-nginx`) | `deploy/app/frontend.yaml` | `kubectl apply -f deploy/app/` **and** `kubectl -n expense rollout restart deploy/frontend` (subPath mounts don't reload) |
-| A rule or alert | `deploy/monitoring/objects/rules/expense-rules.yaml` | `kubectl apply -k deploy/monitoring/objects/` |
-| A ServiceMonitor, ScrapeConfig, dashboard | the file in `deploy/monitoring/objects/` | `kubectl apply -k deploy/monitoring/objects/` |
+| A rule or alert | `deploy/monitoring/objects/rules/expense-rules.yaml` | `kubectl kustomize deploy/monitoring/objects/ \| deploy/render.sh \| kubectl apply -f -` |
+| A ServiceMonitor, ScrapeConfig, dashboard | the file in `deploy/monitoring/objects/` | `kubectl kustomize deploy/monitoring/objects/ \| deploy/render.sh \| kubectl apply -f -` |
 | Prometheus, Alertmanager, Grafana settings (retention, routes, receivers, URLs) | `deploy/monitoring/kps-values.yaml` | the kps `helm upgrade` below |
 | Blackbox modules | `deploy/monitoring/blackbox-values.yaml` | the blackbox `helm upgrade` below |
 | A chart version | `deploy/versions.yaml` | `deploy/deploy.sh monitoring` |
+| The domain, the alert e-mail addresses | `deploy/settings.env` (domain: also `domain_name` in `terraform.tfvars`) | `deploy/deploy.sh monitoring` |
 | A password | `deploy/secrets/*.yaml` | `kubectl apply -f deploy/secrets/`, then restart the pods that read it (MySQL itself reads its passwords only on an empty volume) |
 
 Commit every change, so Git stays the truth. Example: set `replicas: 3` in `deploy/app/backend.yaml`, then
@@ -97,22 +117,21 @@ Commit every change, so Git stays the truth. Example: set `replicas: 3` in `depl
 **Deleting:** `kubectl apply` does not remove an object whose file (or YAML block) you deleted. Run
 `kubectl delete -f <file>` first, then remove the file. Argo CD will do this automatically later ("prune").
 
-The domain `daws90s.shop` is written out in `monitoring/kps-values.yaml` (3 URLs), `monitoring/objects/scrapeconfigs.yaml`
-and `loadtest/*.yaml`. For another domain, change all of them (`git grep -n daws90s.shop`).
-
 ### Run one step alone (from the repo root)
 
 ```bash
 kubectl apply -f deploy/namespaces.yaml
 kubectl apply -f deploy/secrets/
 kubectl apply -f deploy/app/
-helm upgrade --install kps prometheus-community/kube-prometheus-stack -n monitoring --version 94.5.0 -f deploy/monitoring/kps-values.yaml --wait --timeout 10m
+deploy/render.sh deploy/monitoring/kps-values.yaml | helm upgrade --install kps prometheus-community/kube-prometheus-stack -n monitoring --version 94.5.0 -f - --wait --timeout 10m
 helm upgrade --install blackbox prometheus-community/prometheus-blackbox-exporter -n monitoring --version 12.1.0 -f deploy/monitoring/blackbox-values.yaml --wait
-kubectl apply -k deploy/monitoring/objects/
+kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl apply -f -
 ```
 
-The versions are the ones in `versions.yaml`. To preview a change: `kubectl diff -f deploy/app/`,
-`kubectl diff -k deploy/monitoring/objects/`, or `kubectl kustomize deploy/monitoring/objects/` to see the generated YAML.
+The versions are the ones in `versions.yaml`. `-f -` makes Helm read the values from the pipe. Don't run
+`kubectl apply -k deploy/monitoring/objects/` directly: the ScrapeConfigs would get the literal text `${DOMAIN}`.
+(Deleting is fine without render.sh: `kubectl delete -k` goes by name.) To preview a change: `kubectl diff -f deploy/app/`,
+`kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl diff -f -`, or the same without `kubectl diff` to see the generated YAML.
 
 ## Secrets
 
@@ -123,7 +142,7 @@ The real Secret files never go into Git: `.gitignore` excludes everything in `de
 | `expense-mysql-credentials.yaml` | `mysql-credentials` | expense | `MYSQL_ROOT_PASSWORD`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ chars: `openssl rand -hex 32`), `EXPORTER_PASSWORD` |
 | `expense-mysql-exporter-cnf.yaml` | `mysql-exporter-cnf` | expense | `.my.cnf` (`[client]` `user=exporter` `password=...` `host=127.0.0.1` `port=3306`) |
 | `monitoring-grafana-admin.yaml` | `grafana-admin` | monitoring | `admin-user`, `admin-password` |
-| `monitoring-alertmanager-secrets.yaml` | `alertmanager-secrets` | monitoring | `slack-webhook-url`, `smtp-password` |
+| `monitoring-alertmanager-secrets.yaml` | `alertmanager-secrets` | monitoring | `slack-webhook-url`, `smtp-password` (Gmail app password of `ALERT_EMAIL_FROM`) |
 
 - **The exporter password must be the same in `EXPORTER_PASSWORD` and in `password=` of `.my.cnf`.** The Job
   creates the MySQL user with the first. The sidecar logs in with the second.
@@ -149,13 +168,15 @@ targetgroupbinding.spec.targetGroupName` shows it.
 ## Load test
 
 ```bash
-kubectl apply -f deploy/loadtest/k6-smoke.yaml       # or k6-steady, k6-spike, k6-mixed
+deploy/deploy.sh loadtest smoke                      # or steady, spike, mixed (deletes the previous run first)
 kubectl -n expense logs -f job/k6-smoke
-kubectl -n expense delete job k6-smoke               # to rerun now (otherwise deleted 10 min after it finishes)
 ```
 
+By hand: `deploy/render.sh deploy/loadtest/k6-smoke.yaml | kubectl apply -f -`. The Job deletes itself
+10 minutes after it finishes.
+
 Each file holds the ConfigMap `k6-script` (the script from `monitoring/loadtest/expense-load.js`) and the Job
-`k6-<profile>`, with `BASE_URL=https://expense.daws90s.shop` written out. Each virtual user signs up first
+`k6-<profile>`, with `BASE_URL=https://expense.${DOMAIN}` (filled in by render.sh). Each virtual user signs up first
 (`POST /api/auth/signup`), because the API needs a session. After changing the script, run
 `python3 monitoring/loadtest/gen-k6-manifests.py` and commit the 4 files.
 

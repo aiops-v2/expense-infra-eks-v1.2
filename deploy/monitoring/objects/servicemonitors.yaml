@@ -1,5 +1,5 @@
 # ServiceMonitors: tell Prometheus which Services to scrape.
-# Apply: kubectl apply -k deploy/monitoring/objects/
+# Apply: kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl apply -f -   (deploy.sh monitoring does this)
 #
 # A chain of label matches, each of which can break with NO error message:
 #   Prometheus (serviceMonitorSelector: release=kps)

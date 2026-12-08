@@ -1,5 +1,5 @@
 # PrometheusRule expense-rules: recording rules, SLOs and alerts for the expense app.
-# Apply: kubectl apply -k deploy/monitoring/objects/
+# Apply: kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl apply -f -   (deploy.sh monitoring does this)
 #
 # Plain YAML, not a template: {{ $labels.pod }} and {{ $value }} in the annotations are
 # written exactly the way Prometheus/Alertmanager expect them (same as on the VM).

@@ -1,5 +1,5 @@
 # The three monitoring UIs behind the Terraform-owned ALB.
-# Apply: kubectl apply -k deploy/monitoring/objects/
+# Apply: kubectl kustomize deploy/monitoring/objects/ | deploy/render.sh | kubectl apply -f -   (deploy.sh monitoring does this)
 #
 # targetGroupName: the fixed Terraform names (expense-<route>); the ARNs change on
 # every terraform apply, the names never do. The ALB listener rules allow these
@@ -9,7 +9,7 @@
 # Terraform route port: Grafana 3000, Prometheus 9090, Alertmanager 9093.
 # Service names/ports from kube-prometheus-stack 94.5.0 (monitoring/versions.md).
 
-# grafana.daws90s.shop -> Service grafana port 80 -> container 3000
+# grafana.${DOMAIN} -> Service grafana port 80 -> container 3000
 apiVersion: elbv2.k8s.aws/v1beta1
 kind: TargetGroupBinding
 metadata:
@@ -25,7 +25,7 @@ spec:
   targetGroupName: expense-grafana
   targetType: ip
 ---
-# prometheus.daws90s.shop -> Service kps-prometheus port 9090
+# prometheus.${DOMAIN} -> Service kps-prometheus port 9090
 apiVersion: elbv2.k8s.aws/v1beta1
 kind: TargetGroupBinding
 metadata:
@@ -41,7 +41,7 @@ spec:
   targetGroupName: expense-prometheus
   targetType: ip
 ---
-# alertmanager.daws90s.shop -> Service kps-alertmanager port 9093
+# alertmanager.${DOMAIN} -> Service kps-alertmanager port 9093
 apiVersion: elbv2.k8s.aws/v1beta1
 kind: TargetGroupBinding
 metadata:
